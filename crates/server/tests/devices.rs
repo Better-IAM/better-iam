@@ -49,7 +49,7 @@ impl Prover {
                 break key;
             }
         };
-        let point = key.verifying_key().to_encoded_point(false);
+        let point = key.verifying_key().to_sec1_point(false);
         let (x, y) = (b64(point.x().unwrap()), b64(point.y().unwrap()));
         let kid = sha256_b64(&format!(
             r#"{{"crv":"P-256","kty":"EC","x":"{x}","y":"{y}"}}"#

@@ -348,11 +348,7 @@ impl Session {
                         return Err(DriverError::Iam(closed_error()));
                     };
                     let mut statement = connection.prepare(&text).map_err(local_error)?;
-                    let names: Vec<String> = statement
-                        .column_names()
-                        .into_iter()
-                        .map(str::to_owned)
-                        .collect();
+                    let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
                     let mut rows = statement
                         .query(rusqlite::params_from_iter(values))
                         .map_err(local_error)?;

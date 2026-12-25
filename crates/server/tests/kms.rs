@@ -606,7 +606,7 @@ fn offline_verify(algorithm: &str, der: &[u8], message: &[u8], signature: &[u8])
             key.verify(message, &signature).is_ok()
         }
         _ => {
-            let key = rsa::RsaPublicKey::from_public_key_der(der).unwrap();
+            let key = rsa::PublicKey::from_public_key_der(der).unwrap();
             let signature = rsa::pss::Signature::try_from(signature).unwrap();
             rsa::pss::VerifyingKey::<sha2::Sha256>::new(key)
                 .verify(message, &signature)
@@ -754,12 +754,14 @@ fn computes_macs_and_signs_and_verifies_jwts() {
             .clone();
         {
             use rsa::signature::Verifier;
-            let point = p256::EncodedPoint::from_affine_coordinates(
-                unb64url(jwk["x"].as_str().unwrap()).as_slice().into(),
-                unb64url(jwk["y"].as_str().unwrap()).as_slice().into(),
-                false,
-            );
-            let key = p256::ecdsa::VerifyingKey::from_encoded_point(&point).unwrap();
+            // An uncompressed SEC1 point: 0x04 || x || y.
+            let point = [
+                &[4][..],
+                &unb64url(jwk["x"].as_str().unwrap()),
+                &unb64url(jwk["y"].as_str().unwrap()),
+            ]
+            .concat();
+            let key = p256::ecdsa::VerifyingKey::from_sec1_bytes(&point).unwrap();
             let signature = p256::ecdsa::Signature::from_slice(&unb64url(parts[2])).unwrap();
             assert!(
                 key.verify(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature)

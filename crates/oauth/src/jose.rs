@@ -5,6 +5,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use better_iam_core::js;
+use getrandom::SysRng;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 
@@ -101,8 +102,8 @@ fn invalid(message: &str) -> JoseError {
 /// A key usable for signing (private) or verifying (public).
 #[derive(Clone)]
 pub enum Key {
-    RsaPrivate(Box<rsa::RsaPrivateKey>),
-    RsaPublic(Box<rsa::RsaPublicKey>),
+    RsaPrivate(Box<rsa::PrivateKey>),
+    RsaPublic(Box<rsa::PublicKey>),
     P256Private(p256::ecdsa::SigningKey),
     P256Public(p256::ecdsa::VerifyingKey),
     P384Private(p384::ecdsa::SigningKey),
@@ -129,25 +130,28 @@ fn component(jwk: &Map<String, Value>, name: &str) -> Result<Vec<u8>, JoseError>
         .ok_or_else(|| invalid(&format!("Invalid JWK \"{name}\"")))
 }
 
+/// The RSA key sizes a JWK is imported with. Keys under 2048 bits are refused where they are used, as jose does.
+const RSA_IMPORT_BITS: std::ops::RangeInclusive<usize> = 1..=16_384;
+
 /// Imports a JWK (public or private) as `importJWK` does.
 pub fn import_jwk(jwk: &Map<String, Value>) -> Result<Key, JoseError> {
     let private = jwk.get("d").is_some_and(Value::is_string);
     match str_member(jwk, "kty") {
         Some("RSA") => {
-            let n = rsa::BigUint::from_bytes_be(&component(jwk, "n")?);
-            let e = rsa::BigUint::from_bytes_be(&component(jwk, "e")?);
+            let n = rsa::BoxedUint::from_be_slice_vartime(&component(jwk, "n")?);
+            let e = rsa::BoxedUint::from_be_slice_vartime(&component(jwk, "e")?);
             if private {
-                let d = rsa::BigUint::from_bytes_be(&component(jwk, "d")?);
+                let d = rsa::BoxedUint::from_be_slice_vartime(&component(jwk, "d")?);
                 let mut primes = Vec::new();
                 if let (Ok(p), Ok(q)) = (component(jwk, "p"), component(jwk, "q")) {
-                    primes.push(rsa::BigUint::from_bytes_be(&p));
-                    primes.push(rsa::BigUint::from_bytes_be(&q));
+                    primes.push(rsa::BoxedUint::from_be_slice_vartime(&p));
+                    primes.push(rsa::BoxedUint::from_be_slice_vartime(&q));
                 }
-                let key = rsa::RsaPrivateKey::from_components(n, e, d, primes)
+                let key = rsa::PrivateKey::from_components(n, e, d, primes)
                     .map_err(|_| invalid("Invalid RSA private key"))?;
                 Ok(Key::RsaPrivate(Box::new(key)))
             } else {
-                let key = rsa::RsaPublicKey::new_with_max_size(n, e, 16384)
+                let key = rsa::PublicKey::new_with_size_limits(n, e, RSA_IMPORT_BITS)
                     .map_err(|_| invalid("Invalid RSA public key"))?;
                 Ok(Key::RsaPublic(Box::new(key)))
             }
@@ -170,12 +174,9 @@ pub fn import_jwk(jwk: &Map<String, Value>) -> Result<Key, JoseError> {
                             .map_err(|_| invalid("Invalid EC key"))?;
                         Ok($boxed(Key::$private, key))
                     } else {
-                        let point = $curve::EncodedPoint::from_affine_coordinates(
-                            x.as_slice().into(),
-                            y.as_slice().into(),
-                            false,
-                        );
-                        let key = $curve::ecdsa::VerifyingKey::from_encoded_point(&point)
+                        // An uncompressed SEC1 point: 0x04 || x || y.
+                        let point = [&[4][..], &x, &y].concat();
+                        let key = $curve::ecdsa::VerifyingKey::from_sec1_bytes(&point)
                             .map_err(|_| invalid("Invalid EC key"))?;
                         Ok($boxed(Key::$public, key))
                     }
@@ -197,12 +198,9 @@ pub fn import_jwk(jwk: &Map<String, Value>) -> Result<Key, JoseError> {
                             .map_err(|_| invalid("Invalid EC key"))?;
                         Ok(Key::P521Private(Box::new(key)))
                     } else {
-                        let point = p521::EncodedPoint::from_affine_coordinates(
-                            x.as_slice().into(),
-                            y.as_slice().into(),
-                            false,
-                        );
-                        let key = p521::ecdsa::VerifyingKey::from_encoded_point(&point)
+                        // An uncompressed SEC1 point: 0x04 || x || y.
+                        let point = [&[4][..], &x, &y].concat();
+                        let key = p521::ecdsa::VerifyingKey::from_sec1_bytes(&point)
                             .map_err(|_| invalid("Invalid EC key"))?;
                         Ok(Key::P521Public(Box::new(key)))
                     }
@@ -284,10 +282,6 @@ pub fn key_algorithms(jwk: &Map<String, Value>) -> Vec<&'static str> {
     }
 }
 
-fn rng() -> rand::rngs::OsRng {
-    rand::rngs::OsRng
-}
-
 /// Signs `data` with `alg`.
 pub fn sign_bytes(key: &Key, alg: &str, data: &[u8]) -> Result<Vec<u8>, JoseError> {
     use p256::ecdsa::signature::{RandomizedSigner, Signer};
@@ -301,8 +295,8 @@ pub fn sign_bytes(key: &Key, alg: &str, data: &[u8]) -> Result<Vec<u8>, JoseErro
     }
     macro_rules! rsa_pss {
         ($digest:ty, $key:expr) => {
-            rsa::pss::BlindedSigningKey::<$digest>::new((**$key).clone())
-                .try_sign_with_rng(&mut rng(), data)
+            rsa::pss::SigningKey::<$digest>::new((**$key).clone())
+                .try_sign_with_rng(&mut SysRng, data)
                 .map(|signature| rsa::signature::SignatureEncoding::to_vec(&signature))
                 .map_err(|_| invalid("RSA signing failed"))
         };
@@ -324,7 +318,12 @@ pub fn sign_bytes(key: &Key, alg: &str, data: &[u8]) -> Result<Vec<u8>, JoseErro
         }
         (Key::P521Private(key), "ES512") => {
             let signature: p521::ecdsa::Signature =
-                p521::ecdsa::signature::RandomizedSigner::sign_with_rng(&**key, &mut rng(), data);
+                p521::ecdsa::signature::RandomizedSigner::try_sign_with_rng(
+                    &**key,
+                    &mut SysRng,
+                    data,
+                )
+                .map_err(|_| invalid("EC signing failed"))?;
             Ok(signature.to_bytes().to_vec())
         }
         (Key::Ed25519Private(key), "EdDSA" | "Ed25519") => {
@@ -354,7 +353,7 @@ pub fn verify_bytes(key: &Key, alg: &str, data: &[u8], signature: &[u8]) -> bool
     };
     if let Some(public) = rsa_public {
         use rsa::traits::PublicKeyParts;
-        if public.n().bits() < 2048 {
+        if public.n().bit_width() < 2048 {
             return false;
         }
         return match alg {

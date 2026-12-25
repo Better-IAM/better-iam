@@ -350,24 +350,18 @@ fn import_jwk(jwk: &Map<String, Value>, alg: &str) -> Result<Option<VerifyKey>, 
             if x.len() != 32 || y.len() != 32 {
                 return Err(());
             }
-            let point = p256::EncodedPoint::from_affine_coordinates(
-                x.as_slice().into(),
-                y.as_slice().into(),
-                false,
-            );
-            VerifyKey::P256(p256::ecdsa::VerifyingKey::from_encoded_point(&point).map_err(|_| ())?)
+            // An uncompressed SEC1 point: 0x04 || x || y.
+            let point = [&[4][..], &x, &y].concat();
+            VerifyKey::P256(p256::ecdsa::VerifyingKey::from_sec1_bytes(&point).map_err(|_| ())?)
         }
         "P-384" => {
             let (x, y) = (bytes("x")?, bytes("y")?);
             if x.len() != 48 || y.len() != 48 {
                 return Err(());
             }
-            let point = p384::EncodedPoint::from_affine_coordinates(
-                x.as_slice().into(),
-                y.as_slice().into(),
-                false,
-            );
-            VerifyKey::P384(p384::ecdsa::VerifyingKey::from_encoded_point(&point).map_err(|_| ())?)
+            // An uncompressed SEC1 point: 0x04 || x || y.
+            let point = [&[4][..], &x, &y].concat();
+            VerifyKey::P384(p384::ecdsa::VerifyingKey::from_sec1_bytes(&point).map_err(|_| ())?)
         }
         _ => {
             let x: [u8; 32] = bytes("x")?.try_into().map_err(|_| ())?;

@@ -12,7 +12,7 @@ use better_iam_auth::util::node_base64_decode;
 use better_iam_core::{
     AuthenticatedPrincipal, CredentialInput, IamError, IamResult, SessionKind, js as core_js,
 };
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};

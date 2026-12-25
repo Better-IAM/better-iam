@@ -19,7 +19,7 @@ use better_iam_core::{
 };
 use better_iam_types::api::compliance;
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};

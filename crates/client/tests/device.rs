@@ -18,6 +18,7 @@ use better_iam_client::device::{
 use better_iam_client::{BoxError, ClientOptions, Error, FetchError, create_iam_client};
 use p256::ecdsa::signature::Verifier;
 use p256::ecdsa::{Signature, VerifyingKey};
+use p256::elliptic_curve::Generate;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use support::{run, server_fetch};
@@ -300,9 +301,7 @@ fn the_indexed_db_store_needs_a_key_database_and_keeps_only_non_extractable_keys
             "IndexedDB is not available here; use memoryKeyStore() or your own DeviceKeyStore outside browsers"
         );
         // An extractable private key is refused before the database is opened.
-        let extractable = DeviceKeyPair::from_signing_key(p256::ecdsa::SigningKey::random(
-            &mut rand::rngs::OsRng,
-        ));
+        let extractable = DeviceKeyPair::from_signing_key(p256::ecdsa::SigningKey::generate());
         assert!(extractable.extractable());
         let refused = store.save(&extractable).await.unwrap_err();
         assert_eq!(

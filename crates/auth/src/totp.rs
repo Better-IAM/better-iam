@@ -1,7 +1,7 @@
 //! TOTP exactly as otplib 12's `authenticator` computes it (Rust-only module; `mfa.ts` uses otplib): base32 secrets
 //! (thirty-two), HMAC-SHA1, 6 digits, 30-second steps, an optional window of neighbouring steps, and `keyuri`.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha1::Sha1;
 
 use crate::crypto::random_bytes;

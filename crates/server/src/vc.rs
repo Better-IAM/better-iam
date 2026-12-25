@@ -24,7 +24,7 @@ use better_iam_core::{
     IamResult, IamStoreExt, Identity, IdentityStatus, Record, ResourceTypeDefinition, Tenant,
     TenantStatus,
 };
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use indexmap::IndexMap;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -679,8 +679,7 @@ pub async fn create_issuer_key(
             break secret;
         }
     };
-    let point =
-        p256::elliptic_curve::sec1::ToEncodedPoint::to_encoded_point(&secret.public_key(), false);
+    let point = p256::elliptic_curve::sec1::ToSec1Point::to_sec1_point(&secret.public_key(), false);
     let (Some(x), Some(y)) = (point.x(), point.y()) else {
         return Err(thrown());
     };

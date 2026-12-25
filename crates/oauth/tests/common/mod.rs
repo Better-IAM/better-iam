@@ -15,6 +15,7 @@ use better_iam_core::{IamStore, IamStoreExt};
 use bytes::Bytes;
 use futures::future::BoxFuture;
 use http_body_util::BodyExt;
+use p256::elliptic_curve::Generate;
 use serde_json::{Map, Value, json};
 
 /// Runs a test body on a runtime with large worker stacks (debug-build futures are big).
@@ -124,9 +125,8 @@ pub fn rsa_key(index: usize, kid: &str) -> (Value, Value) {
 
 /// A fresh P-256 key pair as JWKs (private, public).
 pub fn ec_key() -> (Value, Value) {
-    let secret = p256::SecretKey::random(&mut rand::rngs::OsRng);
-    let point =
-        p256::elliptic_curve::sec1::ToEncodedPoint::to_encoded_point(&secret.public_key(), false);
+    let secret = p256::SecretKey::generate();
+    let point = p256::elliptic_curve::sec1::ToSec1Point::to_sec1_point(&secret.public_key(), false);
     let b64 = |bytes: &[u8]| better_iam_oauth::jose::b64url(bytes);
     let public = json!({
         "kty": "EC",

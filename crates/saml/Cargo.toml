@@ -37,10 +37,10 @@ uuid = { version = "1", features = ["v4"] }
 rand = "0.8"
 base64 = "0.22"
 hex = "0.4"
-sha1 = { version = "0.10", features = ["oid"] }
+sha1 = { version = "0.11", features = ["oid"] }
 subtle = "2"
 flate2 = "1"
-rsa = { version = "0.9", default-features = false, features = ["std", "sha2"] }
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15"] }
 aes = "0.8"
 aes-gcm = "0.10"
 cbc = "0.1"
@@ -50,6 +50,7 @@ x509-cert = { version = "0.2", default-features = false, features = ["std"] }
 icu_collator = "2"
 
 [dev-dependencies]
+getrandom = { version = "0.4", features = ["std", "sys_rng"] }
 better-iam-saml = { path = ".", features = ["server"] }
 better-iam-adapter-sqlite.workspace = true
 better-iam-server.workspace = true

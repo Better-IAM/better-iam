@@ -34,7 +34,7 @@ fn key() -> p256::ecdsa::SigningKey {
 
 /// `exportJWK(publicKey)` reduced to `{ kty, crv, x, y }`.
 fn public_jwk(key: &p256::ecdsa::SigningKey) -> Map<String, Value> {
-    let point = key.verifying_key().to_encoded_point(false);
+    let point = key.verifying_key().to_sec1_point(false);
     let jwk = json!({
         "kty": "EC",
         "crv": "P-256",

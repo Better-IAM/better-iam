@@ -16,7 +16,7 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use better_iam_core::{IamError, IamResult, js as core_js};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit as HmacKeyInit, Mac};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -639,7 +639,8 @@ pub fn mask_value(
 }
 
 pub fn fingerprint(key: &[u8], value: &str) -> IamResult<String> {
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key).map_err(|_| internal_error())?;
+    let mut mac =
+        <Hmac<Sha256> as HmacKeyInit>::new_from_slice(key).map_err(|_| internal_error())?;
     mac.update(value.as_bytes());
     Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
 }

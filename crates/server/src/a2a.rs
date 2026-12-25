@@ -240,12 +240,9 @@ fn verify_signature(key: &CardKey, data: &[u8], signature: &[u8]) -> bool {
             if x.len() != 32 || y.len() != 32 {
                 return false;
             }
-            let point = p256::EncodedPoint::from_affine_coordinates(
-                x.as_slice().into(),
-                y.as_slice().into(),
-                false,
-            );
-            let Ok(verifying) = p256::ecdsa::VerifyingKey::from_encoded_point(&point) else {
+            // An uncompressed SEC1 point: 0x04 || x || y.
+            let point = [&[4][..], &x, &y].concat();
+            let Ok(verifying) = p256::ecdsa::VerifyingKey::from_sec1_bytes(&point) else {
                 return false;
             };
             p256::ecdsa::Signature::from_slice(signature)
@@ -283,7 +280,7 @@ fn parse_key(jwk: &Map<String, Value>, alg: &str, signing: bool) -> Option<Optio
             return Some(Some(SigningKey::Ed25519(Box::new(key))));
         }
         let key = p256::ecdsa::SigningKey::from_slice(&d).ok()?;
-        let point = key.verifying_key().to_encoded_point(false);
+        let point = key.verifying_key().to_sec1_point(false);
         let (x, y) = (point.x()?, point.y()?);
         if jose::encode_base64url(x) != member("x") || jose::encode_base64url(y) != member("y") {
             return None;
@@ -298,12 +295,9 @@ fn parse_key(jwk: &Map<String, Value>, alg: &str, signing: bool) -> Option<Optio
     if x.len() != 32 || y.len() != 32 {
         return None;
     }
-    let point = p256::EncodedPoint::from_affine_coordinates(
-        x.as_slice().into(),
-        y.as_slice().into(),
-        false,
-    );
-    p256::ecdsa::VerifyingKey::from_encoded_point(&point).ok()?;
+    // An uncompressed SEC1 point: 0x04 || x || y.
+    let point = [&[4][..], &x, &y].concat();
+    p256::ecdsa::VerifyingKey::from_sec1_bytes(&point).ok()?;
     Some(None)
 }
 

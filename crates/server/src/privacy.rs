@@ -7,7 +7,7 @@
 use better_iam_core::{
     Filter, FindOptions, IamError, IamResult, IdentityKind, IdentityStatus, Record,
 };
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};

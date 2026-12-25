@@ -57,7 +57,7 @@ fn parse_key(jwk: &Map<String, Value>, pair: &str, signing: bool) -> Option<Opti
             return Some(Some(SigningKey::Ed25519(Box::new(key))));
         }
         let key = p256::ecdsa::SigningKey::from_slice(&d).ok()?;
-        let point = key.verifying_key().to_encoded_point(false);
+        let point = key.verifying_key().to_sec1_point(false);
         let (x, y) = (point.x()?, point.y()?);
         if encode(x) != member("x") || encode(y) != member("y") {
             return None;
@@ -72,12 +72,9 @@ fn parse_key(jwk: &Map<String, Value>, pair: &str, signing: bool) -> Option<Opti
     if x.len() != 32 || y.len() != 32 {
         return None;
     }
-    let point = p256::EncodedPoint::from_affine_coordinates(
-        x.as_slice().into(),
-        y.as_slice().into(),
-        false,
-    );
-    p256::ecdsa::VerifyingKey::from_encoded_point(&point).ok()?;
+    // An uncompressed SEC1 point: 0x04 || x || y.
+    let point = [&[4][..], &x, &y].concat();
+    p256::ecdsa::VerifyingKey::from_sec1_bytes(&point).ok()?;
     Some(None)
 }
 

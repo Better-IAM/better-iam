@@ -13,6 +13,7 @@ use better_iam_core::{
     TenantStatus, js as core_js,
 };
 use better_iam_types::api::domains;
+use hickory_resolver::proto::rr::RData;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -217,15 +218,20 @@ async fn system_resolve_txt(hostname: String) -> IamResult<Vec<Vec<String>>> {
     let failed = |_| IamError::new("DNS_LOOKUP_FAILED", "TXT lookup failed");
     let resolver = hickory_resolver::TokioResolver::builder_tokio()
         .map_err(failed)?
-        .build();
+        .build()
+        .map_err(failed)?;
     let lookup = resolver.txt_lookup(hostname).await.map_err(failed)?;
     Ok(lookup
+        .answers()
         .iter()
-        .map(|txt| {
-            txt.txt_data()
-                .iter()
-                .map(|chunk| chunk.iter().map(|byte| char::from(*byte)).collect())
-                .collect()
+        .filter_map(|record| match &record.data {
+            RData::TXT(txt) => Some(
+                txt.txt_data
+                    .iter()
+                    .map(|chunk| chunk.iter().map(|byte| char::from(*byte)).collect())
+                    .collect(),
+            ),
+            _ => None,
         })
         .collect())
 }

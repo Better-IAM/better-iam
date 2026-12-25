@@ -2,7 +2,7 @@
 
 An embeddable authentication, identity provisioning, and access-management platform for TypeScript, with native Rust and Go servers. Better IAM runs in your application with your database. It is independent of Better Auth and uses maintained protocol and cryptographic libraries.
 
-**Version 0.3.1 · Node.js 22.12+ · Rust 1.88+ (beta) · Go 1.24+ (beta) · PostgreSQL, SQLite, and libSQL/Turso · Apache-2.0**
+**Version 0.3.1 · Node.js 22.12+ · Rust 1.89+ (beta) · Go 1.24+ (beta) · PostgreSQL, SQLite, and libSQL/Turso · Apache-2.0**
 
 ```sh
 npm install better-iam

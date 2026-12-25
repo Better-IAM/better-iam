@@ -927,7 +927,7 @@ pub(crate) mod jose {
     /// An imported public verification key.
     #[derive(Clone)]
     pub enum VerifyKey {
-        Rsa(Box<rsa::RsaPublicKey>),
+        Rsa(Box<rsa::PublicKey>),
         P256(p256::ecdsa::VerifyingKey),
         P384(p384::ecdsa::VerifyingKey),
         /// None for 32 bytes that are not a curve point: imported (as OpenSSL does), but never verifies.
@@ -968,9 +968,9 @@ pub(crate) mod jose {
         };
         match entry.kty {
             "RSA" => {
-                let n = rsa::BigUint::from_bytes_be(&bytes("n")?);
-                let e = rsa::BigUint::from_bytes_be(&bytes("e")?);
-                let key = rsa::RsaPublicKey::new_with_max_size(n, e, 16384)
+                let n = rsa::BoxedUint::from_be_slice_vartime(&bytes("n")?);
+                let e = rsa::BoxedUint::from_be_slice_vartime(&bytes("e")?);
+                let key = rsa::PublicKey::new_with_size_limits(n, e, 1..=16_384)
                     .map_err(|_| JoseError::TypeError)?;
                 Ok(VerifyKey::Rsa(Box::new(key)))
             }
@@ -984,12 +984,9 @@ pub(crate) mod jose {
                         if x.len() != 32 || y.len() != 32 {
                             return Err(JoseError::TypeError);
                         }
-                        let point = p256::EncodedPoint::from_affine_coordinates(
-                            x.as_slice().into(),
-                            y.as_slice().into(),
-                            false,
-                        );
-                        p256::ecdsa::VerifyingKey::from_encoded_point(&point)
+                        // An uncompressed SEC1 point: 0x04 || x || y.
+                        let point = [&[4][..], &x, &y].concat();
+                        p256::ecdsa::VerifyingKey::from_sec1_bytes(&point)
                             .map(VerifyKey::P256)
                             .map_err(|_| JoseError::TypeError)
                     }
@@ -997,12 +994,9 @@ pub(crate) mod jose {
                         if x.len() != 48 || y.len() != 48 {
                             return Err(JoseError::TypeError);
                         }
-                        let point = p384::EncodedPoint::from_affine_coordinates(
-                            x.as_slice().into(),
-                            y.as_slice().into(),
-                            false,
-                        );
-                        p384::ecdsa::VerifyingKey::from_encoded_point(&point)
+                        // An uncompressed SEC1 point: 0x04 || x || y.
+                        let point = [&[4][..], &x, &y].concat();
+                        p384::ecdsa::VerifyingKey::from_sec1_bytes(&point)
                             .map(VerifyKey::P384)
                             .map_err(|_| JoseError::TypeError)
                     }
@@ -1037,7 +1031,7 @@ pub(crate) mod jose {
         }
         match key {
             VerifyKey::Rsa(key) => {
-                let key: &rsa::RsaPublicKey = key;
+                let key: &rsa::PublicKey = key;
                 match alg {
                     "RS256" => rsa_verify!(pkcs1v15, sha2::Sha256, key),
                     "RS384" => rsa_verify!(pkcs1v15, sha2::Sha384, key),
@@ -1067,7 +1061,7 @@ pub(crate) mod jose {
         use rsa::traits::PublicKeyParts;
         let fits = match (key, entry.kty, entry.crv) {
             (VerifyKey::Rsa(key), "RSA", _) => {
-                if key.n().bits() < 2048 {
+                if key.n().bit_width() < 2048 {
                     return Err(JoseError::TypeError);
                 }
                 true

@@ -31,6 +31,7 @@ use futures::future::{BoxFuture, Shared};
 use indexmap::IndexMap;
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey};
+use p256::elliptic_curve::Generate;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -76,7 +77,7 @@ pub struct DeviceKeyPair {
 impl DeviceKeyPair {
     /// A fresh, non-extractable pair.
     pub fn generate() -> Self {
-        let signing = SigningKey::random(&mut rand::rngs::OsRng);
+        let signing = SigningKey::generate();
         let public = *signing.verifying_key();
         Self {
             signing: Arc::new(signing),
@@ -442,7 +443,7 @@ async fn load_or_create(store: &dyn DeviceKeyStore) -> Result<DeviceKeyPair, Err
 }
 
 fn describe(pair: DeviceKeyPair) -> ActiveKey {
-    let point = pair.public.to_encoded_point(false);
+    let point = pair.public.to_sec1_point(false);
     let coordinate =
         |bytes: Option<&p256::FieldBytes>| bytes.map(|bytes| base64url(bytes)).unwrap_or_default();
     let jwk = DevicePublicJwk {
