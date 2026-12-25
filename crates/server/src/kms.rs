@@ -22,7 +22,8 @@ use better_iam_core::{
     AuditOutcome, AuthenticatedPrincipal, Filter, FindOptions, IamError, IamResult, Identity,
     Record, SessionKind, canonicalize_json,
 };
-use hmac::{Hmac, Mac};
+use getrandom::SysRng;
+use hmac::{Hmac, KeyInit as HmacKeyInit, Mac};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -1058,7 +1059,7 @@ enum PrivateKey {
     P256(p256::SecretKey),
     P384(p384::SecretKey),
     Ed25519(Box<ed25519_dalek::SigningKey>),
-    Rsa(Box<rsa::RsaPrivateKey>),
+    Rsa(Box<rsa::PrivateKey>),
 }
 
 /// A public key opened from its SPKI PEM (`createPublicKey(pem)`).
@@ -1066,7 +1067,7 @@ enum PublicKey {
     P256(p256::PublicKey),
     P384(p384::PublicKey),
     Ed25519(ed25519_dalek::VerifyingKey),
-    Rsa(Box<rsa::RsaPublicKey>),
+    Rsa(Box<rsa::PublicKey>),
 }
 
 fn parse_private_key(pem: &str) -> Option<PrivateKey> {
@@ -1076,7 +1077,7 @@ fn parse_private_key(pem: &str) -> Option<PrivateKey> {
         "PRIVATE KEY" => {}
         "RSA PRIVATE KEY" => {
             use rsa::pkcs1::DecodeRsaPrivateKey;
-            return rsa::RsaPrivateKey::from_pkcs1_der(&der)
+            return rsa::PrivateKey::from_pkcs1_der(&der)
                 .ok()
                 .map(|key| PrivateKey::Rsa(Box::new(key)));
         }
@@ -1097,7 +1098,7 @@ fn parse_private_key(pem: &str) -> Option<PrivateKey> {
     if let Ok(key) = ed25519_dalek::SigningKey::from_pkcs8_der(&der) {
         return Some(PrivateKey::Ed25519(Box::new(key)));
     }
-    rsa::RsaPrivateKey::from_pkcs8_der(&der)
+    rsa::PrivateKey::from_pkcs8_der(&der)
         .ok()
         .map(|key| PrivateKey::Rsa(Box::new(key)))
 }
@@ -1120,7 +1121,7 @@ fn parse_public_key(pem: &str) -> Option<PublicKey> {
     if let Ok(key) = p384::PublicKey::from_public_key_der(&der) {
         return Some(PublicKey::P384(key));
     }
-    rsa::RsaPublicKey::from_public_key_der(&der)
+    rsa::PublicKey::from_public_key_der(&der)
         .ok()
         .map(|key| PublicKey::Rsa(Box::new(key)))
 }
@@ -1128,8 +1129,8 @@ fn parse_public_key(pem: &str) -> Option<PublicKey> {
 /// New key material: raw bytes (base64url) for AES and HMAC keys, a PKCS#8 PEM private key otherwise (with the
 /// SPKI PEM public key). Runs on a blocking thread: RSA-4096 generation is slow.
 fn generate_material_now(info: SpecInfo) -> IamResult<(String, Option<String>)> {
+    use p256::elliptic_curve::Generate;
     use p256::pkcs8::{EncodePrivateKey, EncodePublicKey};
-    let mut rng = rand::rngs::OsRng;
     fn encoded<T, E>(result: Result<T, E>) -> IamResult<T> {
         result.map_err(|_| internal_error())
     }
@@ -1137,7 +1138,7 @@ fn generate_material_now(info: SpecInfo) -> IamResult<(String, Option<String>)> 
         "aes" => Ok((base64url(random_bytes(32)), None)),
         "hmac" => Ok((base64url(random_bytes(info.size.unwrap_or(32))), None)),
         "ec" if info.curve == Some("P-256") => {
-            let secret = p256::SecretKey::random(&mut rng);
+            let secret = p256::SecretKey::generate();
             let private = encoded(secret.to_pkcs8_der())?;
             let public = encoded(secret.public_key().to_public_key_der())?;
             Ok((
@@ -1146,7 +1147,7 @@ fn generate_material_now(info: SpecInfo) -> IamResult<(String, Option<String>)> 
             ))
         }
         "ec" => {
-            let secret = p384::SecretKey::random(&mut rng);
+            let secret = p384::SecretKey::generate();
             let private = encoded(secret.to_pkcs8_der())?;
             let public = encoded(secret.public_key().to_public_key_der())?;
             Ok((
@@ -1168,9 +1169,8 @@ fn generate_material_now(info: SpecInfo) -> IamResult<(String, Option<String>)> 
         }
         _ => {
             let bits = info.size.ok_or_else(internal_error)?;
-            let key =
-                rsa::RsaPrivateKey::new_with_exp(&mut rng, bits, &rsa::BigUint::from(65_537u32))
-                    .map_err(|_| internal_error())?;
+            let key = rsa::PrivateKey::new_with_exp(&mut SysRng, bits, 65_537u32.into())
+                .map_err(|_| internal_error())?;
             let private = encoded(key.to_pkcs8_der())?;
             let public = encoded(key.to_public_key().to_public_key_der())?;
             Ok((
@@ -1425,8 +1425,8 @@ pub fn encrypt_with(
         };
         let encrypted = public
             .encrypt(
-                &mut rand::rngs::OsRng,
-                rsa::Oaep::new_with_label::<Sha256, _>(aad),
+                &mut SysRng,
+                rsa::Oaep::<Sha256>::new_with_label(aad.into_bytes()),
                 plaintext,
             )
             .map_err(|_| internal_error())?;
@@ -1458,8 +1458,8 @@ pub fn decrypt_with(
             };
             return Ok(private
                 .decrypt_blinded(
-                    &mut rand::rngs::OsRng,
-                    rsa::Oaep::new_with_label::<Sha256, _>(aad.clone()),
+                    &mut SysRng,
+                    rsa::Oaep::<Sha256>::new_with_label(aad.as_bytes()),
                     &parsed.payload,
                 )
                 .ok());
@@ -1546,17 +1546,16 @@ pub fn sign_with(
         return Err(mismatch());
     };
     let key = *key;
-    let mut rng = rand::rngs::OsRng;
     let signature = if algorithm.starts_with("PS") {
         match hash_of(algorithm) {
             "sha384" => rsa::pss::SigningKey::<Sha384>::new(key)
-                .try_sign_with_rng(&mut rng, message)
+                .try_sign_with_rng(&mut SysRng, message)
                 .map(|signature| signature.to_vec()),
             "sha512" => rsa::pss::SigningKey::<Sha512>::new(key)
-                .try_sign_with_rng(&mut rng, message)
+                .try_sign_with_rng(&mut SysRng, message)
                 .map(|signature| signature.to_vec()),
             _ => rsa::pss::SigningKey::<Sha256>::new(key)
-                .try_sign_with_rng(&mut rng, message)
+                .try_sign_with_rng(&mut SysRng, message)
                 .map(|signature| signature.to_vec()),
         }
     } else {
@@ -1659,7 +1658,7 @@ fn hmac_digest(hash: &str, key: &[u8], message: &[u8]) -> IamResult<Vec<u8>> {
     macro_rules! digest {
         ($hash:ty) => {{
             let mut mac =
-                <Hmac<$hash> as Mac>::new_from_slice(key).map_err(|_| internal_error())?;
+                <Hmac<$hash> as HmacKeyInit>::new_from_slice(key).map_err(|_| internal_error())?;
             mac.update(message);
             mac.finalize().into_bytes().to_vec()
         }};
@@ -1697,8 +1696,7 @@ pub fn public_jwk(
     let mut jwk = Map::new();
     match public_key(version)? {
         PublicKey::P256(public) => {
-            let point =
-                p256::elliptic_curve::sec1::ToEncodedPoint::to_encoded_point(&public, false);
+            let point = p256::elliptic_curve::sec1::ToSec1Point::to_sec1_point(&public, false);
             jwk.insert("kty".into(), json!("EC"));
             jwk.insert(
                 "x".into(),
@@ -1711,8 +1709,7 @@ pub fn public_jwk(
             jwk.insert("crv".into(), json!("P-256"));
         }
         PublicKey::P384(public) => {
-            let point =
-                p384::elliptic_curve::sec1::ToEncodedPoint::to_encoded_point(&public, false);
+            let point = p384::elliptic_curve::sec1::ToSec1Point::to_sec1_point(&public, false);
             jwk.insert("kty".into(), json!("EC"));
             jwk.insert(
                 "x".into(),
@@ -1731,8 +1728,8 @@ pub fn public_jwk(
         }
         PublicKey::Rsa(public) => {
             jwk.insert("kty".into(), json!("RSA"));
-            jwk.insert("n".into(), json!(base64url(public.n().to_bytes_be())));
-            jwk.insert("e".into(), json!(base64url(public.e().to_bytes_be())));
+            jwk.insert("n".into(), json!(base64url(public.n_bytes())));
+            jwk.insert("e".into(), json!(base64url(public.e_bytes())));
         }
     }
     jwk.insert(

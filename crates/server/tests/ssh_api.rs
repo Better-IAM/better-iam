@@ -17,6 +17,7 @@ use better_iam_server::ssh_ca::{ParsedSshCertificate, parse_ssh_certificate};
 use bytes::Bytes;
 use http::Method;
 use organization_fixture::{ORIGIN, Org, bearer, body, code, fails, ok, organization, run};
+use p256::elliptic_curve::Generate;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -63,19 +64,15 @@ fn ssh_public_key(kind: &str, comment: &str) -> String {
             format!("{name} {} {comment}", STANDARD.encode(blob))
         }
         "ecdsa" => {
-            let key = p256::ecdsa::SigningKey::random(&mut rand::thread_rng());
-            let point = key.verifying_key().to_encoded_point(false);
+            let key = p256::ecdsa::SigningKey::generate();
+            let point = key.verifying_key().to_sec1_point(false);
             let blob = write(&[b"ecdsa-sha2-nistp256", b"nistp256", point.as_bytes()]);
             format!("ecdsa-sha2-nistp256 {} {comment}", STANDARD.encode(blob))
         }
         _ => {
             use rsa::traits::PublicKeyParts;
-            let key = rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 2048).expect("rsa key");
-            let blob = write(&[
-                b"ssh-rsa",
-                &mpint(&key.e().to_bytes_be()),
-                &mpint(&key.n().to_bytes_be()),
-            ]);
+            let key = rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).expect("rsa key");
+            let blob = write(&[b"ssh-rsa", &mpint(&key.e_bytes()), &mpint(&key.n_bytes())]);
             format!("ssh-rsa {} {comment}", STANDARD.encode(blob))
         }
     }

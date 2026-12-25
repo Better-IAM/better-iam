@@ -286,11 +286,7 @@ fn rows_of(
     values: &[SqlValue],
 ) -> Result<Vec<SqlRow>, DriverError> {
     let mut statement = connection.prepare_cached(text).map_err(sqlite_error)?;
-    let names: Vec<String> = statement
-        .column_names()
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
     let mut rows = statement
         .query(params_from_iter(parameters(values)))
         .map_err(sqlite_error)?;

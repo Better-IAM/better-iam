@@ -46,9 +46,9 @@ fn p384_secret() -> p384::SecretKey {
 fn key_pair(kind: &str) -> PrivateKey {
     match kind {
         "ed25519" => PrivateKey::Ed25519(ed25519_dalek::SigningKey::from_bytes(&rand::random())),
-        "rsa" => PrivateKey::Rsa(
-            rsa::RsaPrivateKey::new(&mut rand::thread_rng(), 2048).expect("rsa key"),
-        ),
+        "rsa" => {
+            PrivateKey::Rsa(rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).expect("rsa key"))
+        }
         "p384" => PrivateKey::P384(p384_secret()),
         _ => PrivateKey::P256(p256_secret()),
     }

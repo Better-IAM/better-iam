@@ -5,6 +5,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use p256::elliptic_curve::Generate;
 use rsa::traits::{PrivateKeyParts, PublicKeyParts};
 use serde_json::{Map, Value, json};
 
@@ -25,7 +26,7 @@ enum Secret {
     Ed25519(Box<ed25519_dalek::SigningKey>),
     P256(Box<p256::ecdsa::SigningKey>),
     P384(Box<p384::ecdsa::SigningKey>),
-    Rsa(Box<rsa::RsaPrivateKey>),
+    Rsa(Box<rsa::PrivateKey>),
 }
 
 pub fn b64(bytes: &[u8]) -> String {
@@ -53,8 +54,8 @@ pub fn generate_test_key(alg: &str, kid: &str) -> TestKey {
             )
         }
         "ES256" => {
-            let key = p256::ecdsa::SigningKey::random(&mut rng);
-            let point = key.verifying_key().to_encoded_point(false);
+            let key = p256::ecdsa::SigningKey::generate();
+            let point = key.verifying_key().to_sec1_point(false);
             let (x, y) = (b64(point.x().unwrap()), b64(point.y().unwrap()));
             (
                 jwk(
@@ -65,8 +66,8 @@ pub fn generate_test_key(alg: &str, kid: &str) -> TestKey {
             )
         }
         "ES384" => {
-            let key = p384::ecdsa::SigningKey::random(&mut rng);
-            let point = key.verifying_key().to_encoded_point(false);
+            let key = p384::ecdsa::SigningKey::generate();
+            let point = key.verifying_key().to_sec1_point(false);
             let (x, y) = (b64(point.x().unwrap()), b64(point.y().unwrap()));
             (
                 jwk(
@@ -84,13 +85,13 @@ pub fn generate_test_key(alg: &str, kid: &str) -> TestKey {
 }
 
 /// A test key around an RSA private key (any size).
-pub fn rsa_test_key(key: rsa::RsaPrivateKey, alg: &str, kid: &str) -> TestKey {
-    let n = b64(&key.n().to_bytes_be());
-    let e = b64(&key.e().to_bytes_be());
+pub fn rsa_test_key(key: rsa::PrivateKey, alg: &str, kid: &str) -> TestKey {
+    let n = b64(&key.n_bytes());
+    let e = b64(&key.e_bytes());
     let primes = key.primes();
     let private_jwk = jwk(json!({
-        "kty": "RSA", "n": n, "e": e, "d": b64(&key.d().to_bytes_be()),
-        "p": b64(&primes[0].to_bytes_be()), "q": b64(&primes[1].to_bytes_be()),
+        "kty": "RSA", "n": n, "e": e, "d": b64(&key.d().to_be_bytes_trimmed_vartime()),
+        "p": b64(&primes[0].to_be_bytes_trimmed_vartime()), "q": b64(&primes[1].to_be_bytes_trimmed_vartime()),
     }));
     let public_jwk = jwk(json!({ "kty": "RSA", "n": n, "e": e }));
     finish(
@@ -124,8 +125,8 @@ fn finish(
 }
 
 /// An RSA private key of `bits` bits.
-pub fn rsa_key(bits: usize) -> rsa::RsaPrivateKey {
-    rsa::RsaPrivateKey::new(&mut rand::thread_rng(), bits).expect("rsa key")
+pub fn rsa_key(bits: usize) -> rsa::PrivateKey {
+    rsa::PrivateKey::new(&mut getrandom::SysRng, bits).expect("rsa key")
 }
 
 /// What signs a test token.
@@ -144,7 +145,7 @@ fn signature(signer: &Signer<'_>, data: &[u8]) -> String {
     match signer {
         Signer::None => String::new(),
         Signer::Hs256(secret) => {
-            use hmac::Mac;
+            use hmac::{KeyInit, Mac};
             let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(secret).expect("hmac");
             mac.update(data);
             b64(&mac.finalize().into_bytes())
@@ -160,8 +161,10 @@ fn signature(signer: &Signer<'_>, data: &[u8]) -> String {
                 b64(&signature.to_bytes())
             }
             (Secret::Rsa(secret), "PS256") => {
-                let signing = rsa::pss::BlindedSigningKey::<sha2::Sha256>::new(*secret.clone());
-                let signature = signing.sign_with_rng(&mut rand::thread_rng(), data);
+                let signing = rsa::pss::SigningKey::<sha2::Sha256>::new(*secret.clone());
+                let signature = signing
+                    .try_sign_with_rng(&mut getrandom::SysRng, data)
+                    .expect("signature");
                 b64(&rsa::signature::SignatureEncoding::to_vec(&signature))
             }
             (Secret::Rsa(secret), _) => {

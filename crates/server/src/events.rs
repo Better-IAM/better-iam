@@ -10,7 +10,7 @@ use better_iam_core::{
     AuditOutcome, AuthenticatedPrincipal, Filter, FindOptions, IamError, IamResult, IamStoreExt,
     OutboxKind, Record, append_audit_event, match_pattern,
 };
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::{Map, Value};

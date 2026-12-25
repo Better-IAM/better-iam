@@ -3,7 +3,7 @@
 
 use better_iam_core::js;
 use bytes::Bytes;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 use sha1::Sha1;

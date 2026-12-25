@@ -67,7 +67,7 @@ const STEP: f64 = 60.0;
 pub const CHALLENGE_OK_WINDOW: f64 = STEP * 5.0;
 
 fn hkdf_sha256(secret: &[u8], salt: &[u8], info: &[u8], length: usize) -> Vec<u8> {
-    use hmac::{Hmac, Mac};
+    use hmac::{Hmac, KeyInit, Mac};
     let mut extract = Hmac::<sha2::Sha256>::new_from_slice(salt).expect("any key length");
     extract.update(secret);
     let prk = extract.finalize().into_bytes();

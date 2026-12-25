@@ -123,7 +123,7 @@ pub fn encrypt(content: &str, cert: &str) -> String {
     payload.extend(encrypted);
     let wrapped_key = public_key(cert)
         .unwrap()
-        .encrypt(&mut rand::thread_rng(), Oaep::new::<sha1::Sha1>(), &key)
+        .encrypt(&mut getrandom::SysRng, Oaep::<sha1::Sha1>::new(), &key)
         .unwrap();
     let body: String = cert
         .split("-----BEGIN CERTIFICATE-----")

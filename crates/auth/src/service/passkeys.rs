@@ -8,7 +8,7 @@ use better_iam_core::{
     AuthMethod, CredentialInput, Filter, IamError, IamResult, IamStoreExt, Identity,
     ip_counter_key, js,
 };
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use sha2::Sha256;

@@ -408,12 +408,9 @@ pub(crate) fn verify_signature(
         if x.len() != 32 || y.len() != 32 {
             return false;
         }
-        let point = p256::EncodedPoint::from_affine_coordinates(
-            x.as_slice().into(),
-            y.as_slice().into(),
-            false,
-        );
-        let Ok(key) = p256::ecdsa::VerifyingKey::from_encoded_point(&point) else {
+        // An uncompressed SEC1 point: 0x04 || x || y.
+        let point = [&[4][..], &x, &y].concat();
+        let Ok(key) = p256::ecdsa::VerifyingKey::from_sec1_bytes(&point) else {
             return false;
         };
         return p256::ecdsa::Signature::from_slice(signature)

@@ -745,12 +745,9 @@ fn import_device_key(jwk: &DevicePublicJwk) -> Option<ProofKey> {
             if x.len() != 32 || y.len() != 32 {
                 return None;
             }
-            let point = p256::EncodedPoint::from_affine_coordinates(
-                x.as_slice().into(),
-                y.as_slice().into(),
-                false,
-            );
-            p256::ecdsa::VerifyingKey::from_encoded_point(&point)
+            // An uncompressed SEC1 point: 0x04 || x || y.
+            let point = [&[4][..], &x, &y].concat();
+            p256::ecdsa::VerifyingKey::from_sec1_bytes(&point)
                 .ok()
                 .map(ProofKey::P256)
         }

@@ -68,15 +68,15 @@ fn ssh_public_key(kind: &str, comment: &str) -> String {
                     break key;
                 }
             };
-            let point = key.verifying_key().to_encoded_point(false);
+            let point = key.verifying_key().to_sec1_point(false);
             let blob = write_parts(&[b"ecdsa-sha2-nistp256", b"nistp256", point.as_bytes()]);
             format!("ecdsa-sha2-nistp256 {} {comment}", STANDARD.encode(blob))
         }
         _ => {
             use rsa::traits::PublicKeyParts;
-            let key = rsa::RsaPrivateKey::new(&mut rand::rngs::OsRng, 2048).expect("rsa");
-            let e = mpint(&key.e().to_bytes_be());
-            let n = mpint(&key.n().to_bytes_be());
+            let key = rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).expect("rsa");
+            let e = mpint(&key.e_bytes());
+            let n = mpint(&key.n_bytes());
             let blob = write_parts(&[b"ssh-rsa", &e, &n]);
             format!("ssh-rsa {} {comment}", STANDARD.encode(blob))
         }

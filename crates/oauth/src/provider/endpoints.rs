@@ -1929,7 +1929,7 @@ async fn jwt_client_auth(
 }
 
 fn verify_hmac(decoded: &jose::Decoded, alg: &str, key: &[u8]) -> bool {
-    use hmac::{Hmac, Mac};
+    use hmac::{Hmac, KeyInit, Mac};
     let expected = match alg {
         "HS256" => Hmac::<sha2::Sha256>::new_from_slice(key).map(|mut mac| {
             mac.update(decoded.signing_input.as_bytes());

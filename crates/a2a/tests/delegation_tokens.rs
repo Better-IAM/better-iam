@@ -412,7 +412,7 @@ fn verifies_es256_signatures() {
     use p256::ecdsa::signature::Signer;
     run(|| async {
         let secret = p256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap();
-        let point = secret.verifying_key().to_encoded_point(false);
+        let point = secret.verifying_key().to_sec1_point(false);
         let jwk = json!({
             "kty": "EC",
             "crv": "P-256",

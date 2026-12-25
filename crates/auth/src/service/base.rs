@@ -12,7 +12,7 @@ use better_iam_core::{
     Tenant, TenantStatus, append_audit_event, ip_counter_key, ip_matches, is_ip_range, js,
     task_scope,
 };
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
 use tokio::sync::OnceCell;

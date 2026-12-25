@@ -9,7 +9,7 @@ use better_iam_core::IamError;
 use der::{Decode, Encode};
 use rsa::pkcs1::{DecodeRsaPrivateKey, DecodeRsaPublicKey};
 use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey};
-use rsa::{Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey};
+use rsa::{Pkcs1v15Sign, PrivateKey, PublicKey};
 use sha1::Sha1;
 use sha2::{Digest, Sha256, Sha512};
 
@@ -140,7 +140,7 @@ pub fn pem_blocks(text: &str) -> Vec<PemBlock> {
 
 /// The RSA public key of a PEM certificate, SubjectPublicKeyInfo or PKCS #1 public key (what Node's `createVerify`
 /// accepts as a key).
-pub fn public_key(pem: &str) -> Result<RsaPublicKey, SamlError> {
+pub fn public_key(pem: &str) -> Result<PublicKey, SamlError> {
     let invalid = || SamlError::plain("error:1E08010C:DECODER routines::unsupported");
     let block = pem_blocks(pem).into_iter().next().ok_or_else(invalid)?;
     match block.label.as_str() {
@@ -152,10 +152,10 @@ pub fn public_key(pem: &str) -> Result<RsaPublicKey, SamlError> {
                 .subject_public_key_info
                 .to_der()
                 .map_err(|_| invalid())?;
-            RsaPublicKey::from_public_key_der(&spki).map_err(|_| invalid())
+            PublicKey::from_public_key_der(&spki).map_err(|_| invalid())
         }
-        "PUBLIC KEY" => RsaPublicKey::from_public_key_der(&block.der).map_err(|_| invalid()),
-        "RSA PUBLIC KEY" => RsaPublicKey::from_pkcs1_der(&block.der).map_err(|_| invalid()),
+        "PUBLIC KEY" => PublicKey::from_public_key_der(&block.der).map_err(|_| invalid()),
+        "RSA PUBLIC KEY" => PublicKey::from_pkcs1_der(&block.der).map_err(|_| invalid()),
         // A private key verifies with its public half.
         "PRIVATE KEY" | "RSA PRIVATE KEY" => Ok(private_key(pem)?.to_public_key()),
         _ => Err(invalid()),
@@ -163,12 +163,12 @@ pub fn public_key(pem: &str) -> Result<RsaPublicKey, SamlError> {
 }
 
 /// The RSA private key of a PKCS #8 or PKCS #1 PEM.
-pub fn private_key(pem: &str) -> Result<RsaPrivateKey, SamlError> {
+pub fn private_key(pem: &str) -> Result<PrivateKey, SamlError> {
     let invalid = || SamlError::plain("error:1E08010C:DECODER routines::unsupported");
     let block = pem_blocks(pem).into_iter().next().ok_or_else(invalid)?;
     match block.label.as_str() {
-        "PRIVATE KEY" => RsaPrivateKey::from_pkcs8_der(&block.der).map_err(|_| invalid()),
-        "RSA PRIVATE KEY" => RsaPrivateKey::from_pkcs1_der(&block.der).map_err(|_| invalid()),
+        "PRIVATE KEY" => PrivateKey::from_pkcs8_der(&block.der).map_err(|_| invalid()),
+        "RSA PRIVATE KEY" => PrivateKey::from_pkcs1_der(&block.der).map_err(|_| invalid()),
         _ => Err(invalid()),
     }
 }

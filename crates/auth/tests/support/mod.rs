@@ -16,6 +16,7 @@ use better_iam_auth::webauthn::cbor::{Cbor, encode};
 use better_iam_auth::{AuthService, create_auth, delivery_fn};
 use better_iam_core::{CredentialInput, IamError, IamStore, IamStoreExt, Identity, record};
 use p256::ecdsa::signature::Signer;
+use p256::elliptic_curve::Generate;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -263,7 +264,7 @@ impl VirtualAuthenticator {
     pub fn new(rp_id: &str, origin: &str) -> Self {
         Self {
             credential_id: random_bytes(32),
-            key: p256::ecdsa::SigningKey::random(&mut rand::rngs::OsRng),
+            key: p256::ecdsa::SigningKey::generate(),
             rp_hash: Sha256::digest(rp_id.as_bytes()).to_vec(),
             counter: 0,
             origin: origin.to_owned(),
@@ -275,7 +276,7 @@ impl VirtualAuthenticator {
     }
 
     fn cose(&self) -> Vec<u8> {
-        let point = self.key.verifying_key().to_encoded_point(false);
+        let point = self.key.verifying_key().to_sec1_point(false);
         encode(&Cbor::Map(vec![
             (Cbor::Number(1.0), Cbor::Number(2.0)),
             (Cbor::Number(3.0), Cbor::Number(-7.0)),
@@ -618,7 +619,7 @@ pub fn assert_json(left: &Value, right: &Value) {
 impl VirtualAuthenticator {
     /// The private key as JWK members `d`, `x`, `y` (base64url).
     pub fn export(&self) -> (String, String, String) {
-        let point = self.key.verifying_key().to_encoded_point(false);
+        let point = self.key.verifying_key().to_sec1_point(false);
         (
             base64url(self.key.to_bytes()),
             base64url(point.x().unwrap()),

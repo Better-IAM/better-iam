@@ -650,10 +650,10 @@ impl PublicKey {
                 },
                 Some(hash),
             ) => {
-                let Ok(key) = rsa::RsaPublicKey::new_with_max_size(
-                    rsa::BigUint::from_bytes_be(modulus),
-                    rsa::BigUint::from_bytes_be(exponent),
-                    16384,
+                let Ok(key) = rsa::PublicKey::new_with_size_limits(
+                    rsa::BoxedUint::from_be_slice_vartime(modulus),
+                    rsa::BoxedUint::from_be_slice_vartime(exponent),
+                    rsa::PublicKey::MIN_SIZE..=16_384,
                 ) else {
                     return false;
                 };
@@ -675,7 +675,7 @@ pub enum PrivateKey {
     P256(p256::SecretKey),
     P384(p384::SecretKey),
     Ed25519(ed25519_dalek::SigningKey),
-    Rsa(rsa::RsaPrivateKey),
+    Rsa(rsa::PrivateKey),
 }
 
 fn invalid_key() -> IamError {
@@ -723,7 +723,7 @@ impl PrivateKey {
             (oids::ED25519, _) => ed25519_dalek::SigningKey::from_pkcs8_der(der)
                 .map(PrivateKey::Ed25519)
                 .map_err(|_| invalid_key()),
-            (RSA_ENCRYPTION, _) => rsa::RsaPrivateKey::from_pkcs8_der(der)
+            (RSA_ENCRYPTION, _) => rsa::PrivateKey::from_pkcs8_der(der)
                 .map(PrivateKey::Rsa)
                 .map_err(|_| invalid_key()),
             _ => Err(invalid_key()),
@@ -736,7 +736,7 @@ impl PrivateKey {
             PrivateKey::P256(key) => key.public_key().to_public_key_der(),
             PrivateKey::P384(key) => key.public_key().to_public_key_der(),
             PrivateKey::Ed25519(key) => key.verifying_key().to_public_key_der(),
-            PrivateKey::Rsa(key) => rsa::RsaPublicKey::from(key).to_public_key_der(),
+            PrivateKey::Rsa(key) => rsa::PublicKey::from(key).to_public_key_der(),
         };
         document
             .map(|document| document.as_bytes().to_vec())

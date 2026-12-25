@@ -158,12 +158,12 @@ fn decrypt_key(document: &Document, root: NodeId, key: &str) -> SamlResult<Vec<u
     match algorithm.as_str() {
         RSA_OAEP_MGF1P => match oaep_hash {
             "sha256" => key
-                .decrypt(Oaep::new::<Sha256>(), &encrypted)
+                .decrypt(Oaep::<Sha256>::new(), &encrypted)
                 .map_err(failed),
             "sha512" => key
-                .decrypt(Oaep::new::<Sha512>(), &encrypted)
+                .decrypt(Oaep::<Sha512>::new(), &encrypted)
                 .map_err(failed),
-            _ => key.decrypt(Oaep::new::<Sha1>(), &encrypted).map_err(failed),
+            _ => key.decrypt(Oaep::<Sha1>::new(), &encrypted).map_err(failed),
         },
         RSA_1_5 => key.decrypt(Pkcs1v15Encrypt, &encrypted).map_err(failed),
         other => Err(plain(format!(

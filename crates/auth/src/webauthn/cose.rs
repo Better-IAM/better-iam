@@ -2,7 +2,7 @@
 //! on RustCrypto: ECDSA over P-256, P-384 and P-521 with any of the SHA hashes WebCrypto allows, RSASSA-PKCS1-v1_5
 //! and RSA-PSS, and Ed25519.
 
-use rsa::{BigUint, RsaPublicKey};
+use rsa::{BoxedUint, PublicKey};
 use sha2::Digest;
 use sha2::{Sha256, Sha384, Sha512};
 
@@ -258,21 +258,36 @@ pub(crate) fn verify_rsa_raw(
     signature: &[u8],
     data: &[u8],
 ) -> Result<bool, WebAuthnError> {
-    let key = RsaPublicKey::new_with_max_size(
-        BigUint::from_bytes_be(n),
-        BigUint::from_bytes_be(e),
-        16_384,
+    let key = PublicKey::new_with_size_limits(
+        BoxedUint::from_be_slice_vartime(n),
+        BoxedUint::from_be_slice_vartime(e),
+        PublicKey::MIN_SIZE..=16_384,
     )
     .map_err(|_| err("Invalid RSA public key"))?;
     let digest = hash.digest(data);
     let outcome = if pss {
-        let scheme = match hash {
-            Hash::Sha1 => rsa::Pss::new_with_salt::<sha1::Sha1>(salt_length),
-            Hash::Sha256 => rsa::Pss::new_with_salt::<Sha256>(salt_length),
-            Hash::Sha384 => rsa::Pss::new_with_salt::<Sha384>(salt_length),
-            Hash::Sha512 => rsa::Pss::new_with_salt::<Sha512>(salt_length),
-        };
-        key.verify(scheme, &digest, signature)
+        match hash {
+            Hash::Sha1 => key.verify(
+                rsa::Pss::<sha1::Sha1>::new_with_salt(salt_length),
+                &digest,
+                signature,
+            ),
+            Hash::Sha256 => key.verify(
+                rsa::Pss::<Sha256>::new_with_salt(salt_length),
+                &digest,
+                signature,
+            ),
+            Hash::Sha384 => key.verify(
+                rsa::Pss::<Sha384>::new_with_salt(salt_length),
+                &digest,
+                signature,
+            ),
+            Hash::Sha512 => key.verify(
+                rsa::Pss::<Sha512>::new_with_salt(salt_length),
+                &digest,
+                signature,
+            ),
+        }
     } else {
         let scheme = match hash {
             Hash::Sha1 => rsa::Pkcs1v15Sign::new::<sha1::Sha1>(),

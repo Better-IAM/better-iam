@@ -1153,13 +1153,13 @@ fn gives_malleated_signatures_of_one_token_the_same_replay_id() {
     let (header, body, signature) = (parts[0], parts[1], parts[2]);
     // (1) ECDSA malleability: (r, s) and (r, n - s) both verify.
     let raw = URL_SAFE_NO_PAD.decode(signature).unwrap();
-    let n = rsa::BigUint::parse_bytes(
-        b"ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
-        16,
+    let n = rsa::BoxedUint::from_be_hex(
+        "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+        256,
     )
     .unwrap();
-    let s = rsa::BigUint::from_bytes_be(&raw[32..]);
-    let flipped_s = (&n - &s).to_bytes_be();
+    let s = rsa::BoxedUint::from_be_slice_vartime(&raw[32..]);
+    let flipped_s = n.wrapping_sub(&s).to_be_bytes();
     let mut flipped = raw[..32].to_vec();
     flipped.extend(std::iter::repeat_n(0u8, 32 - flipped_s.len()));
     flipped.extend(flipped_s);
@@ -1171,12 +1171,9 @@ fn gives_malleated_signatures_of_one_token_the_same_replay_id() {
     let y = URL_SAFE_NO_PAD
         .decode(key.public_jwk["y"].as_str().unwrap())
         .unwrap();
-    let point = p256::EncodedPoint::from_affine_coordinates(
-        x.as_slice().into(),
-        y.as_slice().into(),
-        false,
-    );
-    let public = p256::ecdsa::VerifyingKey::from_encoded_point(&point).unwrap();
+    // An uncompressed SEC1 point: 0x04 || x || y.
+    let point = [&[4][..], &x, &y].concat();
+    let public = p256::ecdsa::VerifyingKey::from_sec1_bytes(&point).unwrap();
     let verifies = |value: &str| {
         let parts: Vec<&str> = value.split('.').collect();
         let signature =
@@ -1202,13 +1199,13 @@ fn accepts_high_s_es256_signatures_as_webcrypto_does() {
         use base64::Engine;
         use base64::engine::general_purpose::URL_SAFE_NO_PAD;
         let raw = URL_SAFE_NO_PAD.decode(parts[2]).unwrap();
-        let n = rsa::BigUint::parse_bytes(
-            b"ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
-            16,
+        let n = rsa::BoxedUint::from_be_hex(
+            "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+            256,
         )
         .unwrap();
-        let s = rsa::BigUint::from_bytes_be(&raw[32..]);
-        let flipped_s = (&n - &s).to_bytes_be();
+        let s = rsa::BoxedUint::from_be_slice_vartime(&raw[32..]);
+        let flipped_s = n.wrapping_sub(&s).to_be_bytes();
         let mut flipped = raw[..32].to_vec();
         flipped.extend(std::iter::repeat_n(0u8, 32 - flipped_s.len()));
         flipped.extend(flipped_s);
